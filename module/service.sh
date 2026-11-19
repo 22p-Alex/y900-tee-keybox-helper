@@ -1,6 +1,12 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
 BB=/data/adb/ksu/bin/busybox
+# Android mksh marks redirected extra descriptors close-on-exec; BusyBox ash
+# keeps fd 9 available to flock and its lock held by this service process.
+if [ "${TEE_HELPER_BUSYBOX_SHELL:-0}" != 1 ]; then
+  export TEE_HELPER_BUSYBOX_SHELL=1
+  exec "$BB" sh "$0"
+fi
 umask 077
 while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 15; done
 [ -e "$MODDIR/disable" ] && exit 0
