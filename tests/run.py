@@ -45,6 +45,8 @@ def make(name, rsa=False, private=None, bad_chain=False):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.endswith('/unavailable'):
+            self.send_response(503);self.end_headers();return
         body=json.dumps({'entries':{}}).encode();self.send_response(200);self.end_headers();self.wfile.write(body)
     def log_message(self,*args):pass
 

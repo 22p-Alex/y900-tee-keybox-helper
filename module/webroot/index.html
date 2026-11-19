@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>TEE 证书更新</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="eyebrow">TEE KEYBOX</span><h1>证书更新</h1><p>选择已下载的 keybox XML，校验通过后导入。</p></header>
+    <section class="card" aria-labelledby="current-title">
+      <div class="card-title"><h2 id="current-title">当前证书</h2><button id="refresh" class="text-button" type="button">刷新</button></div>
+      <dl><div><dt>到期时间</dt><dd id="expiry">读取中…</dd></div><div><dt>提醒开始</dt><dd id="remind">读取中…</dd></div></dl>
+      <p class="muted">到期前 3 天提醒，每 6 小时检查一次。</p>
+    </section>
+    <section class="card" aria-labelledby="import-title">
+      <h2 id="import-title">导入新证书</h2>
+      <button id="choose" class="file-button" type="button">选择 keybox 文件</button>
+      <input id="file" type="file" accept=".xml,text/xml,application/xml" hidden>
+      <p id="filename" class="filename">尚未选择文件</p>
+      <button id="import" class="primary" type="button" disabled>校验并导入</button>
+      <p class="muted">自动检查证书链、有效期、私钥匹配及 Google 撤销状态；保留 RSA 链，备份旧证书。联网校验前请打开 FlClash。</p>
+      <div id="result" class="result" role="status" aria-live="polite" hidden></div>
+    </section>
+  </main>
+</body>
+</html>

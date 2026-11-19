@@ -49,12 +49,29 @@ public final class Updater {
 
     public static void main(String[] args) {
         try {
-            if (args.length != 2) throw new IllegalArgumentException("usage: config.json check|scan|status|notify-test");
+            if (args.length < 2 || args.length > 3) throw new IllegalArgumentException("usage: config.json action [selected-file]");
+            boolean interactive = "import-selected".equals(args[1]) || "ui-status".equals(args[1]);
+            require(args.length == ("import-selected".equals(args[1]) ? 3 : 2), "参数数量不符");
             Updater u = new Updater(new JSONObject(text(read(new File(args[0])))));
             try (RandomAccessFile lock = new RandomAccessFile(new File(u.stateDir, "operation.lock"), "rw");
                  FileChannel channel = lock.getChannel(); FileLock held = channel.tryLock()) {
-                if (held == null) return;
+                if (held == null) {
+                    if (interactive) System.out.println(new JSONObject().put("ok", false).put("message", "正在处理另一个请求，请稍后重试。"));
+                    return;
+                }
                 if ("status".equals(args[1])) { System.out.println(u.state.toString(2)); return; }
+                if (interactive) {
+                    long now = System.currentTimeMillis();
+                    u.recover();
+                    u.updateDates(now);
+                    JSONObject result = "import-selected".equals(args[1])
+                            ? u.importSelected(new File(args[2]), now)
+                            : new JSONObject().put("ok", true);
+                    u.save();
+                    result.put("status", u.state);
+                    System.out.println(result);
+                    return;
+                }
                 if ("validate-active".equals(args[1])) {
                     Document active = parse(read(new File(u.teeDir, "keybox.xml")));
                     List<X509Certificate> ec = validateKey(key(active, "ecdsa"), "EC", System.currentTimeMillis());
@@ -84,7 +101,7 @@ public final class Updater {
         }
     }
 
-    void check(long now) throws Exception {
+    void updateDates(long now) throws Exception {
         Document active = parse(read(new File(teeDir, "keybox.xml")));
         List<X509Certificate> chain = certificates(key(active, "ecdsa"));
         long expiry = nearestExpiry(chain);
@@ -95,10 +112,47 @@ public final class Updater {
         state.put("remindFromLocal", date(threshold));
         state.put("mode", "manual-download-auto-verified-import");
         state.put("sourceUrl", cfg.getString("sourceUrl"));
+    }
+
+    void check(long now) throws Exception {
+        updateDates(now);
+        long threshold = state.getLong("remindFrom"), expiry = state.getLong("currentEcExpiry");
         if (now >= threshold && now - state.optLong("lastReminder", 0) >= DAY) {
             if (notifyUser("TEE 证书即将到期", "当前证书到期：" + date(expiry)
                     + "。请打开原网站，下载 keybox.xml 到 Download；验证通过后自动导入。")) state.put("lastReminder", now);
         }
+    }
+
+    JSONObject importSelected(File file, long now) throws Exception {
+        JSONObject result = new JSONObject().put("ok", false).put("retryable", false);
+        try {
+            File inbox = new File(stateDir, "ui-inbox").getCanonicalFile();
+            require(file.getName().matches("import\\.[A-Za-z0-9]{6,32}")
+                    && !Files.isSymbolicLink(file.toPath()) && file.isFile()
+                    && file.getCanonicalFile().getParentFile().equals(inbox), "选择文件的暂存路径无效");
+            byte[] bytes = read(file);
+            install(bytes, now);
+            String hash = sha256(bytes);
+            state.put("lastImport", now).put("lastImportFile", "模块界面选择的文件").put("lastImportSha256", hash);
+            state.remove("lastError");
+            JSONArray seen = state.optJSONArray("processedHashes");
+            if (seen == null) { seen = new JSONArray(); state.put("processedHashes", seen); }
+            if (!contains(seen, hash)) seen.put(hash);
+            while (seen.length() > 64) seen.remove(0);
+            notifyUser("TEE 新证书已导入", "模块界面选择的证书校验通过，旧证书已备份，RSA 链已保留。到期："
+                    + state.getString("currentEcExpiryLocal") + "。建议再运行一次 Play Integrity 检测。");
+            result.put("ok", true).put("message", "新证书已导入，旧证书已备份。建议再运行一次 Play Integrity 检测。");
+        } catch (Retryable e) {
+            result.put("retryable", true).put("message", "Google 联网校验未完成。请打开 FlClash 后再次点击校验并导入。");
+        } catch (Exception e) {
+            // Parser/crypto exception text may contain file content; only expose our
+            // fixed validation messages to the WebUI, never XML or private keys.
+            String message = e.getClass() == IOException.class && e.getMessage() != null
+                    && e.getMessage().matches("[\\u3400-\\u9fffA-Za-z0-9 ，。；：、/]+")
+                    ? e.getMessage() : "文件格式、证书链或私钥校验未通过";
+            result.put("message", "未导入：" + message + "。");
+        }
+        return result;
     }
 
     void scan(long now) throws Exception {

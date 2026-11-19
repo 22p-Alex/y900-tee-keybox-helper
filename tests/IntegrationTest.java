@@ -59,6 +59,26 @@ public final class IntegrationTest {
         yes(Arrays.equals(Updater.read(live),old),"interrupted transaction recovers");
         helper.check(now+2*Updater.DAY);
         yes(helper.state.has("lastReminder"),"expiry threshold triggers reminder");
+        cfg.put("testRejectActivation",false);
+        File inbox=new File(helper.stateDir,"ui-inbox");inbox.mkdirs();
+        File upload=new File(inbox,"import.TestUpload123");Updater.atomic(upload,candidate);
+        helper.updateDates(now);
+        JSONObject uiResult=helper.importSelected(upload,now);
+        yes(uiResult.getBoolean("ok"),"selected file imports through the verified transaction");
+        yes(Arrays.equals(Updater.serializeKey(Updater.key(Updater.parse(old),"rsa")),Updater.serializeKey(Updater.key(Updater.parse(Updater.read(live)),"rsa"))),"selected import preserves RSA");
+        yes(helper.state.getString("lastImportSha256").equals(Updater.sha256(candidate)),"selected import records digest without private content");
+        yes(!helper.importSelected(upload,now).getBoolean("ok"),"selected file with unchanged expiry is rejected");
+        Updater.atomic(live,old);
+        yes(!helper.importSelected(new File(dir,"new.xml"),now).getBoolean("ok"),"selected import cannot read arbitrary paths");
+        File link=new File(inbox,"import.TestLink123");Files.deleteIfExists(link.toPath());Files.createSymbolicLink(link.toPath(),upload.toPath());
+        yes(!helper.importSelected(link,now).getBoolean("ok"),"selected import rejects symbolic links");
+        Updater.atomic(upload,"<invalid/>".getBytes(StandardCharsets.UTF_8));
+        yes(!helper.importSelected(upload,now).getBoolean("ok"),"selected invalid XML returns a structured rejection");
+        yes(Arrays.equals(Updater.read(live),old),"selected rejection leaves active certificate unchanged");
+        Updater.atomic(upload,candidate);cfg.put("revocationUrl",args[1]+"/unavailable");
+        JSONObject offline=helper.importSelected(upload,now);
+        yes(!offline.getBoolean("ok") && offline.getBoolean("retryable"),"selected import offers retry when Google check is unavailable");
+        yes(Arrays.equals(Updater.read(live),old),"offline selected import leaves active certificate unchanged");
         System.out.println("VERIFIED " + count + " checks");
     }
 }
