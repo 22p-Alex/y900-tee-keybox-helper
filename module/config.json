@@ -1,0 +1,10 @@
+{
+  "renewBeforeDays": 3,
+  "checkIntervalSeconds": 21600,
+  "downloadDir": "/data/media/0/Download",
+  "stateDir": "/data/adb/teesim-keybox-helper",
+  "teeDir": "/data/adb/teesim",
+  "sourceUrl": "https://keybox.kowx712.cc/",
+  "revocationUrl": "https://android.googleapis.com/attestation/status",
+  "trustedEcRootSha256": "6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0"
+}

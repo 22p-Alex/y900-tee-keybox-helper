@@ -1,0 +1,8 @@
+build/
+runtime/
+evidence/
+*.dex
+*.pem
+*.key
+keybox*.xml
+__pycache__/

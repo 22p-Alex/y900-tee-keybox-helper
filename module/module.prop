@@ -1,0 +1,6 @@
+id=teesim_keybox_helper
+name=TEE Keybox 到期提醒与自动导入
+version=v1.0
+versionCode=1
+author=22p
+description=到期前3天提醒；原网站下载后验证ECDSA链、撤销状态及私钥匹配，保留RSA链，原子导入并备份。
