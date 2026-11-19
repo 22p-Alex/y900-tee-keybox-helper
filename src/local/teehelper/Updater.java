@@ -64,7 +64,7 @@ public final class Updater {
                     return;
                 }
                 if ("notify-test".equals(args[1])) {
-                    u.notifyUser("TEE 证书提醒测试", "到期前会提醒。请在原网站下载新 keybox 到 Download，验证通过后会自动导入。");
+                    require(u.notifyUser("TEE 证书提醒测试", "到期前会提醒。请在原网站下载新 keybox 到 Download，验证通过后会自动导入。"), "系统通知测试失败");
                     return;
                 }
                 if (!"check".equals(args[1]) && !"scan".equals(args[1])) throw new IllegalArgumentException("unknown action");
@@ -97,7 +97,7 @@ public final class Updater {
         state.put("sourceUrl", cfg.getString("sourceUrl"));
         if (now >= threshold && now - state.optLong("lastReminder", 0) >= DAY) {
             if (notifyUser("TEE 证书即将到期", "当前证书到期：" + date(expiry)
-                    + "。点击打开原网站，下载 keybox.xml 到 Download；验证通过后自动导入。")) state.put("lastReminder", now);
+                    + "。请打开原网站，下载 keybox.xml 到 Download；验证通过后自动导入。")) state.put("lastReminder", now);
         }
     }
 
@@ -244,11 +244,16 @@ public final class Updater {
     boolean notifyUser(String title, String message) {
         if (cfg.optBoolean("testMode", false)) return true;
         try {
-        Process p = new ProcessBuilder("cmd", "notification", "post", "-t", title, "-S", "bigtext",
-                "-c", "activity", "-a", "android.intent.action.VIEW", "-d", cfg.getString("sourceUrl"),
-                TAG, message).redirectErrorStream(true).start();
-        readStream(p.getInputStream(), LIMIT);
+        // This ROM drops ROOT_PKG notifications; use the existing shell package
+        // identity and verify an actual NotificationRecord, without permission changes.
+        // The ROM's shell PendingIntent path rejects package android, so include
+        // the original website as text instead of promising a broken tap action.
+        String command = "cmd notification post -v -t " + quote(title) + " -S bigtext "
+                + quote(TAG) + " " + quote(message + " 来源：" + cfg.getString("sourceUrl"));
+        Process p = new ProcessBuilder("su", "2000", "-c", command).redirectErrorStream(true).start();
+        String receipt = text(readStream(p.getInputStream(), LIMIT));
         if (p.waitFor() != 0) throw new IOException("系统通知发送失败");
+        require(receipt.contains("posted:"), "系统未确认通知显示");
         state.remove("notificationError");
         return true;
         } catch (Exception e) {
@@ -258,6 +263,7 @@ public final class Updater {
     }
 
     void save() throws Exception { atomic(stateFile, state.toString(2).getBytes(StandardCharsets.UTF_8)); }
+    static String quote(String s) { return "'" + s.replace("'", "'\"'\"'") + "'"; }
     static boolean contains(JSONArray a, String s) { for (int i=0;i<a.length();i++) if (s.equals(a.optString(i))) return true; return false; }
     static String date(long ms) { SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT); f.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai")); return f.format(new Date(ms)); }
     static String text(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
