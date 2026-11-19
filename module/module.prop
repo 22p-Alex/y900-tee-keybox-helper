@@ -1,6 +1,6 @@
 id=teesim_keybox_helper
 name=TEE Keybox 到期提醒与自动导入
-version=v1.1.0
-versionCode=4
+version=v1.1.1
+versionCode=5
 author=22p
 description=模块页面选择keybox文件并校验导入；到期前3天提醒，下载后自动校验，保留RSA链并备份。
